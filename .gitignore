@@ -8,5 +8,5 @@
 /src-tauri/Cargo.lock
 
 # local agent tooling
-/.omc/
+.omc/
 /.clinerules
