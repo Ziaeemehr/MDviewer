@@ -1606,7 +1606,7 @@ println(sum(f, 1:10))
   }
   activate(tabs[+store.get('mdv-active')] || tabs[0]);
 
-  // Desktop app: files opened from the system (double click, "Open With") wait in the
+  // Installed app: files opened from the system (double click, "Open With") wait in the
   // backend; take them now and whenever it announces more.
   var tauri = window.__TAURI__;
   if (tauri && tauri.core) {

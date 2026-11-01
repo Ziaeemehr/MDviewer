@@ -3,7 +3,6 @@ use std::sync::Mutex;
 
 use std::io::{Read, Write};
 
-#[cfg(desktop)]
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::{DialogExt, FilePath};
 use tauri_plugin_fs::{FsExt, OpenOptions};
@@ -21,19 +20,6 @@ struct OpenedFile {
     contents: String,
 }
 
-fn read_file(path: &Path) -> Result<OpenedFile, String> {
-    let contents =
-        std::fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), e))?;
-    Ok(OpenedFile {
-        name: path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default(),
-        path: path.to_string_lossy().into_owned(),
-        contents,
-    })
-}
-
 /// Name to show for a file picked in a dialog. On Android the dialog returns a `content://`
 /// URI whose last segment is an opaque document id, so the name is taken from the open file
 /// itself when the system exposes it, and from the URI otherwise.
@@ -42,8 +28,12 @@ fn picked_name(file: &FilePath, _opened: &std::fs::File) -> String {
     {
         use std::os::fd::AsRawFd;
         let link = std::fs::read_link(format!("/proc/self/fd/{}", _opened.as_raw_fd()));
+        // Another app may hand over a pipe, whose link reads like `pipe:[1234]`.
         if let Some(name) = link.ok().as_deref().and_then(Path::file_name) {
-            return name.to_string_lossy().into_owned();
+            let name = name.to_string_lossy();
+            if name.contains('.') {
+                return name.into_owned();
+            }
         }
     }
     match file {
@@ -81,7 +71,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Read a file returned by the dialog: a path on desktop, a `content://` URI on Android.
+/// Read a file from a dialog or the system: a path on desktop, a `content://` URI on Android.
 fn read_picked(app: &tauri::AppHandle, file: FilePath) -> Result<OpenedFile, String> {
     let mut opts = OpenOptions::new();
     opts.read(true);
@@ -101,23 +91,25 @@ fn read_picked(app: &tauri::AppHandle, file: FilePath) -> Result<OpenedFile, Str
 /// Files the system asked the app to open (double click, "Open With", command line),
 /// kept until the window takes them with `pending_files`.
 #[derive(Default)]
-struct Pending(Mutex<Vec<PathBuf>>);
+struct Pending(Mutex<Vec<FilePath>>);
 
-#[cfg(desktop)]
-fn queue_files(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
-    if paths.is_empty() {
+fn queue_files(app: &tauri::AppHandle, files: Vec<FilePath>) {
+    if files.is_empty() {
         return;
     }
-    app.state::<Pending>().0.lock().unwrap().extend(paths);
+    app.state::<Pending>().0.lock().unwrap().extend(files);
     // The window may not be listening yet; it also asks once when it starts.
     let _ = app.emit("files-pending", ());
 }
 
 /// Hand over the files queued by the system, emptying the queue.
 #[tauri::command]
-fn pending_files(pending: tauri::State<Pending>) -> Result<Vec<OpenedFile>, String> {
-    let paths = std::mem::take(&mut *pending.0.lock().unwrap());
-    paths.iter().map(|p| read_file(p)).collect()
+fn pending_files(
+    app: tauri::AppHandle,
+    pending: tauri::State<Pending>,
+) -> Result<Vec<OpenedFile>, String> {
+    let files = std::mem::take(&mut *pending.0.lock().unwrap());
+    files.into_iter().map(|f| read_picked(&app, f)).collect()
 }
 
 /// Let the user pick one or more files and return their contents with their paths.
@@ -305,10 +297,11 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
 /// Files named on a command line, as canonical paths so a file already open in a tab is
 /// recognised however it was named. `cwd` is where that command ran.
 #[cfg(desktop)]
-fn file_args(args: impl IntoIterator<Item = PathBuf>, cwd: &Path) -> Vec<PathBuf> {
+fn file_args(args: impl IntoIterator<Item = PathBuf>, cwd: &Path) -> Vec<FilePath> {
     args.into_iter()
         .filter_map(|p| std::fs::canonicalize(cwd.join(p)).ok())
         .filter(|p| p.is_file())
+        .map(FilePath::Path)
         .collect()
 }
 
@@ -324,6 +317,12 @@ pub fn run() {
             let _ = window.unminimize();
             let _ = window.set_focus();
         }
+    }));
+    // Android asks through an intent ("Open With", "Share"); the URIs arrive here.
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_open_intent::init(|app, uris| {
+        let files = uris.iter().filter_map(|u| u.parse().ok()).collect();
+        queue_files(app, files);
     }));
     builder
         .plugin(tauri_plugin_dialog::init())
@@ -361,7 +360,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
                 let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
-                queue_files(_app, paths.collect());
+                queue_files(_app, paths.map(FilePath::Path).collect());
             }
         });
 }
