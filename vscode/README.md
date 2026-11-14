@@ -4,11 +4,23 @@ Adds RTL/LTR direction controls to VS Code's built-in Markdown preview.
 
 Math supports `$...$`, `$$...$$`, `\(...\)`, and `\[...\]` using VS Code's bundled KaTeX renderer.
 
-Set `mdviewer.direction` in Settings to one of:
+## Choose text direction
+
+Open **Settings** (`Ctrl+,` on Windows/Linux or `Cmd+,` on macOS), search for `mdviewer.direction`, and choose a value under **MD Viewer: Direction**. Use the **User** tab for all projects or the **Workspace** tab for the current project.
 
 - `auto` (default): detect direction separately for each text block.
 - `rtl`: force right-to-left direction for text blocks.
 - `ltr`: force left-to-right direction for text blocks.
+
+For mixed Persian/Arabic and English text, start with `auto`: each text block uses its first strong directional character to determine its direction.
+
+You can also set the direction in `settings.json`:
+
+```json
+"mdviewer.direction": "auto"
+```
+
+Replace `auto` with `rtl` or `ltr` to force a direction. Changes refresh the Markdown preview automatically; this setting controls the preview, not the Markdown source editor.
 
 Code blocks and math formulas remain left-to-right. The extension sets Vazirmatn as the preview font and bundles it for offline use. You can override the font with VS Code's `markdown.preview.fontFamily` setting.
 
