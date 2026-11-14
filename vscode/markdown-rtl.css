@@ -1,42 +1,30 @@
-/*
- * RTL + Vazirmatn for the built-in VS Code Markdown preview.
- *
- * Add to VS Code user settings (syncs with Settings Sync):
- *
- *   "markdown.styles": [
- *     "https://cdn.jsdelivr.net/gh/Ziaeemehr/MDviewer@main/vscode/markdown-rtl.css"
- *   ],
- *   "markdown.preview.fontFamily": "Vazirmatn, 'Vazirmatn Web', sans-serif"
- */
+/* RTL + Vazirmatn styles for the built-in VS Code Markdown preview. */
 
-/* Fallback for machines where Vazirmatn is not installed. */
+/* Bundled fallback for machines where Vazirmatn is not installed. */
 @font-face {
   font-family: "Vazirmatn Web";
-  src: url("https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/fonts/webfonts/Vazirmatn[wght].woff2")
-    format("woff2");
+  src: url("./Vazirmatn.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
 
-/* Direction is detected per block from its first strong character,
-   so Persian blocks are right-aligned and English blocks stay left-aligned. */
-p,
-li,
-h1,
-h2,
-h3,
-h4,
-h5,
-h6,
-blockquote,
-td,
-th,
-dt,
-dd,
-summary {
+/* Auto follows the first strong character in each block. */
+.mdviewer-direction-auto :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, dt, dd, summary) {
   unicode-bidi: plaintext;
   text-align: start;
+}
+
+.mdviewer-direction-rtl :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, dt, dd, summary) {
+  direction: rtl;
+  unicode-bidi: embed;
+  text-align: right;
+}
+
+.mdviewer-direction-ltr :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, td, th, dt, dd, summary) {
+  direction: ltr;
+  unicode-bidi: embed;
+  text-align: left;
 }
 
 /* Code always stays left-to-right. */

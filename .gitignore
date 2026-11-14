@@ -7,6 +7,10 @@
 /src-tauri/icons/
 /src-tauri/Cargo.lock
 
+# Gradle caches
+**/.gradle/
+*.vsix
+
 # local agent tooling
 .omc/
 /.clinerules

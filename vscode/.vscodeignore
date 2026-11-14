@@ -1,0 +1,4 @@
+.vscode/**
+*.vsix
+*.test.js
+node_modules/**

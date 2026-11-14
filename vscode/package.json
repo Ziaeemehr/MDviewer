@@ -1,0 +1,52 @@
+{
+  "name": "mdviewer-direction",
+  "displayName": "MD Viewer — Markdown Direction",
+  "description": "Control text direction in VS Code's built-in Markdown preview, with Vazirmatn font support.",
+  "version": "0.1.2",
+  "publisher": "ziaeemehr",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ziaeemehr/MDviewer"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "activationEvents": [
+    "onLanguage:markdown"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "configurationDefaults": {
+      "markdown.preview.fontFamily": "Vazirmatn, 'Vazirmatn Web', sans-serif"
+    },
+    "markdown.previewStyles": [
+      "./markdown-rtl.css"
+    ],
+    "markdown.markdownItPlugins": true,
+    "configuration": {
+      "title": "MD Viewer",
+      "properties": {
+        "mdviewer.direction": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "rtl",
+            "ltr"
+          ],
+          "enumDescriptions": [
+            "Detect direction separately for each text block.",
+            "Force right-to-left alignment for text blocks.",
+            "Force left-to-right alignment for text blocks."
+          ],
+          "default": "auto",
+          "scope": "window",
+          "description": "Text direction in the built-in Markdown preview."
+        }
+      }
+    }
+  }
+}
