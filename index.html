@@ -190,7 +190,10 @@
     touch-action: none;
   }
   #divider:hover, body.resizing #divider { background: var(--accent); }
-  body.resizing { user-select: none; cursor: col-resize; }
+  body.resizing { -webkit-user-select: none; user-select: none; cursor: col-resize; }
+  /* Select All and copying take the document only, not the toolbar, the copy buttons or
+     KaTeX's hidden second copy of each formula */
+  header, #tabs, #update, .md .copy, .md .katex-mathml { -webkit-user-select: none; user-select: none; }
   #editor {
     resize: none;
     border: 0;
@@ -856,7 +859,7 @@ println(sum(f, 1:10))
       dir: DIR_LABEL[d.dir] ? d.dir : 'auto',  // text direction of this tab only
       path: d.path || null,      // desktop app: full path of the file on disk
       handle: d.handle || null,  // Chrome/Edge: file handle (lost on reload)
-      top: 0, ptop: 0
+      top: 0, ptop: 0, caret: [0, 0]
     };
   }
 
@@ -901,9 +904,14 @@ println(sum(f, 1:10))
   }
 
   function activate(tab) {
-    if (active) { active.top = editor.scrollTop; active.ptop = preview.scrollTop; }
+    if (active) {
+      active.top = editor.scrollTop;
+      active.ptop = preview.scrollTop;
+      active.caret = [editor.selectionStart, editor.selectionEnd];
+    }
     active = tab;
     editor.value = tab.text;
+    editor.setSelectionRange(tab.caret[0], tab.caret[1]);
     refreshFind();
     applyDir();
     render();
@@ -1278,11 +1286,12 @@ println(sum(f, 1:10))
 
   /* ---------- save / print ---------- */
 
-  function markSaved(tab, d) {
+  // text: what was written; typing may have gone on while the save was under way
+  function markSaved(tab, text, d) {
     if (d.name) tab.name = d.name;
     if (d.path) tab.path = d.path;
     if (d.handle) tab.handle = d.handle;
-    tab.dirty = false;
+    tab.dirty = tab.text !== text;
     paintTabs();
     persist();
     flashSave('saved');
@@ -1310,7 +1319,7 @@ println(sum(f, 1:10))
     var tauri = window.__TAURI__;
     if (tauri && tauri.core) {
       tauri.core.invoke('save_markdown', { name: n, path: tab.path, contents: text, saveAs: saveAs }).then(function (saved) {
-        if (saved) markSaved(tab, saved);
+        if (saved) markSaved(tab, text, saved);
       }).catch(report);
       return;
     }
@@ -1318,7 +1327,7 @@ println(sum(f, 1:10))
       var write = function (h) {
         return h.createWritable()
           .then(function (w) { return w.write(text).then(function () { return w.close(); }); })
-          .then(function () { markSaved(tab, { handle: h, name: h.name }); });
+          .then(function () { markSaved(tab, text, { handle: h, name: h.name }); });
       };
       var pick = function () {
         var opts = { id: 'mdv', suggestedName: n, types: FILE_TYPES };
@@ -1337,7 +1346,7 @@ println(sum(f, 1:10))
     a.download = n;
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-    markSaved(tab, {});
+    markSaved(tab, text, {});
   }
 
   $('btn-save').addEventListener('click', function (e) { saveTab(e.shiftKey); });
@@ -1541,6 +1550,67 @@ println(sum(f, 1:10))
       (el.tagName === 'BUTTON' && e.key !== ' ' && !preview.contains(el));
     if (idle) preview.focus({ preventScroll: true });
   });
+
+  /* ---------- keyboard selection in the preview ---------- */
+
+  // Browsers read Left/Right by the direction of the paragraph the selection has reached, so
+  // between a Persian and an English paragraph it bounces back and forth, and WebKit does not
+  // extend from a plain click at all. Here the direction comes from where the selection began.
+  window.addEventListener('keydown', function (e) {
+    if (!e.shiftKey || (MAC ? e.ctrlKey : e.altKey || e.metaKey)) return;
+    var sel = window.getSelection();
+    if (!preview.contains(document.activeElement) || !sel.rangeCount || !out.contains(sel.anchorNode)) return;
+    var word = MAC ? e.altKey : e.ctrlKey, edge = MAC && e.metaKey, forward, unit;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      var node = edge ? sel.focusNode : sel.anchorNode;
+      var el = node.nodeType === 1 ? node : node.parentElement;
+      // inline code and formulas are left-to-right but do not change the paragraph's direction
+      var rtl = getComputedStyle(el.closest('[dir],pre,.math-block') || out).direction === 'rtl';
+      forward = (e.key === 'ArrowLeft') === rtl;
+      unit = edge ? 'lineboundary' : word ? 'word' : 'character';
+    } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      forward = e.key === 'ArrowDown';
+      unit = edge ? 'document' : word ? 'paragraph' : 'line';
+    } else if (e.key === 'Home' || e.key === 'End') {
+      forward = e.key === 'End';
+      unit = MAC || e.ctrlKey ? 'document' : 'lineboundary';
+    } else return;
+    if (unit !== 'document') {
+      var from = sel.focusNode, offset = sel.focusOffset;
+      // Firefox has no 'paragraph' unit and throws: leave the key to the browser
+      try { extendBy(sel, forward, unit); } catch (err) { return; }
+      // WebKit can get stuck next to a copy button or a formula: step past it
+      if (unit !== 'lineboundary' && sel.focusNode === from && sel.focusOffset === offset) extendBy(sel, forward, 'character');
+    }
+    e.preventDefault();
+    // never run past the document into the toolbar
+    if (unit === 'document' || !out.contains(sel.focusNode)) sel.extend(out, forward ? out.childNodes.length : 0);
+    revealFocus(sel, forward);
+  });
+
+  // A formula counts as one unit: its many small boxes trap line-by-line movement.
+  function extendBy(sel, forward, unit) {
+    sel.modify('extend', forward ? 'forward' : 'backward', unit);
+    var node = sel.focusNode;
+    var math = (node.nodeType === 1 ? node : node.parentElement).closest('.math-block, .math-inline');
+    if (!math) return;
+    var index = Array.prototype.indexOf.call(math.parentNode.childNodes, math);
+    sel.extend(math.parentNode, index + (forward ? 1 : 0));
+  }
+
+  // Selection.modify does not scroll, unlike the browser's own handling of the keys.
+  function revealFocus(sel, forward) {
+    var node = sel.focusNode, range = document.createRange(), view = preview.getBoundingClientRect();
+    range.setStart(node, sel.focusOffset);
+    var r = range.getClientRects()[0];
+    if (!r) {
+      // no box for an empty range between elements: use the element next to it
+      var el = node.nodeType === 1 ? node.childNodes[Math.max(0, sel.focusOffset - (forward ? 1 : 0))] || node : node;
+      r = (el.nodeType === 1 ? el : el.parentElement).getBoundingClientRect();
+    }
+    if (r.bottom > view.bottom && forward) preview.scrollTop += r.bottom - view.bottom + 8;
+    else if (r.top < view.top && !forward) preview.scrollTop -= view.top - r.top + 8;
+  }
 
   /* ---------- resizable divider ---------- */
 
