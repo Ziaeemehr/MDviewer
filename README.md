@@ -16,7 +16,7 @@
 
 افزونه‌ی **MD Viewer — Markdown Direction** هم اضافه شده است تا متن‌های فارسی و انگلیسی را با فونت وزیرمتن و کنترل جهت در پیش‌نمایش Markdown خود VS Code بخوانید.
 
-برای نصب، [فایل افزونه](vscode/mdviewer-direction-0.1.2.vsix) را دانلود کنید و در بخش Extensions، از منوی `…` گزینه‌ی **Install from VSIX…** را بزنید. سپس فایل Markdown را با دستور **Markdown: Open Preview** باز کنید.
+برای نصب، [فایل افزونه](https://github.com/Ziaeemehr/MDviewer/releases/download/v0.6.2/mdviewer-direction-0.1.2.vsix) را دانلود کنید و در بخش Extensions، از منوی `…` گزینه‌ی **Install from VSIX…** را بزنید. سپس فایل Markdown را با دستور **Markdown: Open Preview** باز کنید.
 
 در Settings عبارت `mdviewer.direction` را جستجو کنید و جهت را روی `auto` (تشخیص خودکار برای هر بخش متن)، `rtl` (راست‌به‌چپ) یا `ltr` (چپ‌به‌راست) بگذارید. این تنظیم مربوط به پیش‌نمایش است. جزئیات بیشتر در [راهنمای افزونه](vscode/README.md) آمده است.
 
